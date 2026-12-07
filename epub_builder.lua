@@ -158,9 +158,11 @@ local function makeChapterXhtml(series_title, ch_title, article_html)
 end
 
 --- Builds an EPUB file at `out_path`.
--- @param opts table { title, cover_data, cover_mime, cover_ext, chapters = { { title, html }, ... } }
+-- @param opts table { title, author, description, subjects, language, date, series, cover_data, cover_mime, cover_ext, chapters = { { title, html }, ... } }
 function M.buildEpub(out_path, opts)
     local title = opts.title or "Cyrisia Novel"
+    local author = opts.author or "Unknown"
+    local language = opts.language or "en"
     local chapters = opts.chapters or {}
     local uid = "cyrisia-" .. tostring(os.time())
 
@@ -230,6 +232,21 @@ function M.buildEpub(out_path, opts)
     end
 
     local cover_meta = has_cover and "    <meta name=\"cover\" content=\"cover-image\"/>\n" or ""
+    local series_meta = (opts.series and opts.series ~= "")
+        and ("    <meta name=\"calibre:series\" content=\"" .. util.htmlEscape(opts.series) .. "\"/>\n") or ""
+    local desc_meta = (opts.description and opts.description ~= "")
+        and ("    <dc:description>" .. util.htmlEscape(opts.description) .. "</dc:description>\n") or ""
+    local date_meta = (opts.date and opts.date ~= "")
+        and ("    <dc:date>" .. util.htmlEscape(tostring(opts.date)) .. "</dc:date>\n") or ""
+    local subject_lines = {}
+    if type(opts.subjects) == "table" then
+        for _i, subj in ipairs(opts.subjects) do
+            if type(subj) == "string" and subj ~= "" then
+                subject_lines[#subject_lines + 1] = "    <dc:subject>" .. util.htmlEscape(subj) .. "</dc:subject>\n"
+            end
+        end
+    end
+    local subjects_meta = table.concat(subject_lines)
     local guide = has_cover and "  <guide>\n    <reference type=\"cover\" title=\"Cover\" href=\"cover.xhtml\"/>\n  </guide>\n" or ""
 
     entries[#entries + 1] = {
@@ -239,9 +256,13 @@ function M.buildEpub(out_path, opts)
             "<package xmlns=\"http://www.idpf.org/2007/opf\" unique-identifier=\"BookId\" version=\"2.0\">\n",
             "  <metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:opf=\"http://www.idpf.org/2007/opf\">\n",
             "    <dc:title>", util.htmlEscape(title), "</dc:title>\n",
-            "    <dc:creator>Cyrisia</dc:creator>\n",
-            "    <dc:language>en</dc:language>\n",
+            "    <dc:creator opf:role=\"aut\">", util.htmlEscape(author), "</dc:creator>\n",
+            "    <dc:language>", util.htmlEscape(language), "</dc:language>\n",
             "    <dc:identifier id=\"BookId\">", uid, "</dc:identifier>\n",
+            desc_meta,
+            date_meta,
+            subjects_meta,
+            series_meta,
             cover_meta,
             "  </metadata>\n",
             "  <manifest>\n",

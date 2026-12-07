@@ -353,26 +353,51 @@ function WeTriedTLS:downloadEntireSeriesAsEpub(series_slug, series_title, chapte
             end
         end
 
-        -- Fetch series cover thumbnail if available
+        -- Fetch series metadata & cover thumbnail if available
         local cover_data, cover_ext, cover_mime
+        local epub_author, epub_desc, epub_lang, epub_date
+        local epub_subjects = {}
         local s_data = httpGetJson(API_BASE .. "/series/" .. series_slug)
-        if s_data and s_data.thumbnail and s_data.thumbnail ~= "" then
-            local c_body = {}
-            socketutil:set_timeout(10, 20)
-            local ok, code = https.request{
-                url = s_data.thumbnail,
-                method = "GET",
-                sink = ltn12.sink.table(c_body),
-            }
-            socketutil:reset_timeout()
-            if ok and tonumber(code) == 200 then
-                cover_data = table.concat(c_body)
-                if s_data.thumbnail:match("%.jpe?g") then
-                    cover_ext, cover_mime = "jpg", "image/jpeg"
-                elseif s_data.thumbnail:match("%.webp") then
-                    cover_ext, cover_mime = "webp", "image/webp"
-                else
-                    cover_ext, cover_mime = "png", "image/png"
+        if s_data then
+            if type(s_data.author) == "string" and s_data.author ~= "" then
+                epub_author = s_data.author
+            elseif type(s_data.authors) == "table" and s_data.authors[1] and s_data.authors[1].name then
+                epub_author = s_data.authors[1].name
+            end
+            if type(s_data.description) == "string" and s_data.description ~= "" then
+                epub_desc = s_data.description:gsub("<[^>]+>", " "):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+            end
+            if type(s_data.language) == "string" and s_data.language ~= "" then
+                epub_lang = s_data.language
+            end
+            if s_data.release_year then
+                epub_date = tostring(s_data.release_year)
+            end
+            if type(s_data.tags) == "table" then
+                for _i, t in ipairs(s_data.tags) do
+                    if type(t) == "table" and type(t.name) == "string" then
+                        epub_subjects[#epub_subjects + 1] = t.name
+                    end
+                end
+            end
+            if s_data.thumbnail and s_data.thumbnail ~= "" then
+                local c_body = {}
+                socketutil:set_timeout(10, 20)
+                local ok, code = https.request{
+                    url = s_data.thumbnail,
+                    method = "GET",
+                    sink = ltn12.sink.table(c_body),
+                }
+                socketutil:reset_timeout()
+                if ok and tonumber(code) == 200 then
+                    cover_data = table.concat(c_body)
+                    if s_data.thumbnail:match("%.jpe?g") then
+                        cover_ext, cover_mime = "jpg", "image/jpeg"
+                    elseif s_data.thumbnail:match("%.webp") then
+                        cover_ext, cover_mime = "webp", "image/webp"
+                    else
+                        cover_ext, cover_mime = "png", "image/png"
+                    end
                 end
             end
         end
@@ -381,6 +406,12 @@ function WeTriedTLS:downloadEntireSeriesAsEpub(series_slug, series_title, chapte
         local epub_path = self.download_root .. "/" .. sanitizeFilename(series_title) .. ".epub"
         local ok, berr = EpubBuilder.buildEpub(epub_path, {
             title = series_title,
+            author = epub_author or "WeTriedTLS",
+            description = epub_desc,
+            subjects = epub_subjects,
+            language = epub_lang or "en",
+            date = epub_date,
+            series = series_title,
             cover_data = cover_data,
             cover_ext = cover_ext,
             cover_mime = cover_mime,
