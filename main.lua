@@ -7,6 +7,7 @@ for offline/native CoolReader reading, and opens them directly in ReaderUI.
 local BD = require("ui/bidi")
 local ConfirmBox = require("ui/widget/confirmbox")
 local DataStorage = require("datastorage")
+local Device = require("device")
 local Dispatcher = require("dispatcher")
 local InfoMessage = require("ui/widget/infomessage")
 local InputDialog = require("ui/widget/inputdialog")
@@ -111,6 +112,14 @@ local function buildChapterHtml(series_title, chapter)
     })
 end
 
+local function getDefaultDownloadRoot(subdir)
+    local base = G_reader_settings and G_reader_settings:readSetting("home_dir")
+    if not base or base == "" then
+        base = Device:isAndroid() and "/storage/emulated/0/Books" or "/mnt/us/documents"
+    end
+    return base:gsub("/+$", "") .. "/" .. subdir
+end
+
 function WeTriedTLS:init()
     self.settings_path = DataStorage:getSettingsDir() .. "/wetriedtls.lua"
     self.settings = LuaSettings:open(self.settings_path)
@@ -118,7 +127,7 @@ function WeTriedTLS:init()
         self.settings:saveSetting("series_list", DEFAULT_SERIES)
         self.settings:flush()
     end
-    self.download_root = self.settings:readSetting("download_root") or "/mnt/us/documents/WeTriedTLS"
+    self.download_root = self.settings:readSetting("download_root") or getDefaultDownloadRoot("WeTriedTLS")
 
     self:onDispatcherRegisterActions()
     if self.ui and self.ui.menu then
